@@ -39,6 +39,7 @@ run_program() {
         exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
         while IFS= read -r call <&3; do
             echo "${call}" >> "${work_dir}/received"
+            case "${call}" in @*) continue ;; esac
             case "${call}" in
                 program_started*) printf 'ok\n' >&4 ;;
                 can_*) printf 'ok\ttrue\n' >&4 ;;

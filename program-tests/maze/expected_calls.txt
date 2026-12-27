@@ -1,3 +1,4 @@
+@launched	programs.stdout
 program_started	0
 move	7
 can_move	8
