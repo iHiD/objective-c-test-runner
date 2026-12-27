@@ -1,0 +1,94 @@
+#!/usr/bin/env sh
+
+# Synopsis:
+# Test bin/build-program.sh and bin/run-program.sh by building the programs in
+# program-tests/ and running them with a stand-in for the caller on the other
+# end of the two named pipes.
+
+# Output:
+# Outputs what differs from the expected calls, output and exit codes.
+
+# Example:
+# ./bin/run-program-tests.sh
+
+exit_code=0
+work_dir=$(mktemp -d)
+
+# Copies a program's folder to a place the build can write to, and builds it.
+# $1: program folder
+build_program() {
+    if [ -d "${work_dir}/program" ]; then rm -r "${work_dir}/program"; fi
+    cp -r "$1" "${work_dir}/program"
+    bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2> "${work_dir}/build-errors"
+    build_exit_code=$?
+}
+
+# Runs the built program, records each line it sends, and answers each one with the given reply.
+# $1: reply to each call
+run_program() {
+    if [ -e "${work_dir}/calls" ]; then rm "${work_dir}/calls" "${work_dir}/replies"; fi
+    mkfifo "${work_dir}/calls" "${work_dir}/replies"
+    : > "${work_dir}/received"
+
+    INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
+        bin/run-program.sh "${work_dir}/program" > "${work_dir}/output" 2>&1 &
+    program=$!
+
+    # A program that never opens the pipes would leave these opens waiting, so they run in the background.
+    (
+        exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
+        while IFS= read -r call <&3; do
+            echo "${call}" >> "${work_dir}/received"
+            case "${call}" in
+                program_started*) printf 'ok\n' >&4 ;;
+                can_*) printf 'ok\ttrue\n' >&4 ;;
+                *) printf '%b\n' "$1" >&4 ;;
+            esac
+        done
+    ) &
+    caller=$!
+
+    wait "${program}"
+    program_exit_code=$?
+    kill "${caller}" 2> /dev/null
+    wait "${caller}" 2> /dev/null
+}
+
+check() {
+    if [ "$2" != "$3" ]; then
+        echo "$1: expected '$3', got '$2'"
+        exit_code=1
+    fi
+}
+
+echo "maze: building once"
+build_program program-tests/maze
+check "maze: build exit code" "${build_exit_code}" 0
+check "maze: build output" "$(cat "${work_dir}/build-output")" ""
+
+echo "maze: every call gets ok"
+run_program 'ok'
+check "maze: exit code" "${program_exit_code}" 0
+check "maze: calls" "$(cat "${work_dir}/received")" "$(cat program-tests/maze/expected_calls.txt)"
+check "maze: output" "$(tr -d '\n' < "${work_dir}/output")" "StartingFinished"
+
+echo "maze: a call gets an error"
+run_program 'error\tYou walked into a wall.'
+check "maze: exit code after an error" "${program_exit_code}" 1
+check "maze: calls after an error" "$(tail -n 1 "${work_dir}/received")" "$(printf 'move\t7')"
+
+echo "maze: a call gets done"
+run_program 'done'
+check "maze: exit code after done" "${program_exit_code}" 0
+check "maze: calls after done" "$(tail -n 1 "${work_dir}/received")" "$(printf 'move\t7')"
+
+echo "does-not-compile: the error names its line"
+build_program program-tests/does-not-compile
+check "does-not-compile: build exit code" "${build_exit_code}" 1
+if ! grep -q 'main\.m:5:[0-9]*: error' "${work_dir}/build-errors"; then
+    echo "does-not-compile: expected an error on main.m:5, got:"
+    cat "${work_dir}/build-errors"
+    exit_code=1
+fi
+
+exit ${exit_code}
