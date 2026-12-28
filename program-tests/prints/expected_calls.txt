@@ -1,0 +1,11 @@
+@launched	programs.stdout	programs.stdout_per_line
+program_started	0
+@stdout_written	8	one 1\n
+@stdout_written	10	two lines\n
+@stdout_written	11	a\ttab\n
+@stdout_written	12	!
+@stdout_written	13	to stdout\n
+@stdout_written	15	back\\slash\n
+@stdout_written	16	written\n
+move	17
+@stdout_written	17	after move\n
