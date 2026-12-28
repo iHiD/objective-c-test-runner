@@ -9,6 +9,8 @@
 # Output:
 # The program's own stdout, stderr and exit code.
 # INTEROP_CALLS and INTEROP_REPLIES are passed through to the program.
+# If an exception stops the program, or it crashes, the script also sends an error_raised event
+# to the caller, then an error_frame_added event for each place in main.m that was running.
 
 # Example:
 # ./bin/run-program.sh path/to/program/folder/
@@ -22,9 +24,21 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\n' >&9
+    printf '@launched\tprograms.stdout\tprograms.structured_errors\n' >&9
 fi
+
+runner_dir=$(cd "$(dirname "$0")/.." && pwd)
 
 cd "$1" || exit 1
 
-exec ./program
+crash_report=$(mktemp)
+trap 'rm "${crash_report}"; exit 143' TERM
+
+PROGRAM_CRASH_REPORT="${crash_report}" ./program
+exit_code=$?
+
+if [ -s "${crash_report}" ]; then
+    python3 "${runner_dir}/bin/program_errors.py" crash . "${crash_report}"
+fi
+rm "${crash_report}"
+exit "${exit_code}"

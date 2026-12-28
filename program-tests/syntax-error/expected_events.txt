@@ -1,0 +1,2 @@
+@launched	programs.stdout	programs.structured_errors
+@error_raised	syntax	5		expected expression	file	main.m	start_column	23	raw	./main.m:5:23: error: expected expression\n    5 |     NSInteger steps = ;\n      |                       ^

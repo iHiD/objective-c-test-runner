@@ -15,12 +15,21 @@ exit_code=0
 work_dir=$(mktemp -d)
 
 # Copies a program's folder to a place the build can write to, and builds it.
+# Every event the build sends is recorded in build-events.
 # $1: program folder
 build_program() {
     if [ -d "${work_dir}/program" ]; then rm -r "${work_dir}/program"; fi
     cp -r "$1" "${work_dir}/program"
-    bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2> "${work_dir}/build-errors"
+    if [ -p "${work_dir}/build-calls" ]; then rm "${work_dir}/build-calls"; fi
+    mkfifo "${work_dir}/build-calls"
+    cat "${work_dir}/build-calls" > "${work_dir}/build-events" &
+    reader=$!
+    # The build opens the pipe more than once, so this end stays open until it has finished, as the caller's does.
+    exec 7> "${work_dir}/build-calls"
+    INTEROP_CALLS="${work_dir}/build-calls" bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2> "${work_dir}/build-errors"
     build_exit_code=$?
+    exec 7>&-
+    wait "${reader}"
 }
 
 # Runs the built program, records each line it sends, and answers each one with the given reply.
@@ -51,8 +60,15 @@ run_program() {
 
     wait "${program}"
     program_exit_code=$?
-    kill "${caller}" 2> /dev/null
+    # The caller may still be reading what the program sent. Opening a pipe to read and write doesn't wait,
+    # and lets the caller's own opens finish if the program never opened the pipes.
+    # The caller then reads to the end of the calls, and is stopped if it takes too long.
+    exec 5<> "${work_dir}/calls" 6<> "${work_dir}/replies"
+    exec 5>&- 6>&-
+    (sleep 10; kill "${caller}" 2> /dev/null) &
+    timer=$!
     wait "${caller}" 2> /dev/null
+    kill "${timer}" 2> /dev/null
 }
 
 check() {
@@ -66,6 +82,7 @@ echo "maze: building once"
 build_program program-tests/maze
 check "maze: build exit code" "${build_exit_code}" 0
 check "maze: build output" "$(cat "${work_dir}/build-output")" ""
+check "maze: build events" "$(cat "${work_dir}/build-events")" "$(head -n 1 program-tests/maze/expected_calls.txt)"
 
 echo "maze: every call gets ok"
 run_program 'ok'
@@ -91,5 +108,30 @@ if ! grep -q 'main\.m:5:[0-9]*: error' "${work_dir}/build-errors"; then
     cat "${work_dir}/build-errors"
     exit_code=1
 fi
+
+echo "two-compile-errors: the build sends one event for each error"
+build_program program-tests/two-compile-errors
+check "two-compile-errors: build exit code" "${build_exit_code}" 1
+diff "${work_dir}/build-events" program-tests/two-compile-errors/expected_events.txt || exit_code=1
+
+echo "syntax-error: the build sends the first syntax error and no error after it"
+build_program program-tests/syntax-error
+check "syntax-error: build exit code" "${build_exit_code}" 1
+diff "${work_dir}/build-events" program-tests/syntax-error/expected_events.txt || exit_code=1
+
+echo "exception: the run sends the exception and the places in main.m that were running"
+build_program program-tests/exception
+check "exception: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "exception: exit code" "${program_exit_code}" 1
+diff "${work_dir}/received" program-tests/exception/expected_calls.txt || exit_code=1
+check "exception: output" "$(cat "${work_dir}/output")" "Uncaught exception NSRangeException, reason: Index 2 is out of range 1 (in 'objectAtIndex:')"
+
+echo "crash: the run sends the signal and the places in main.m that were running"
+build_program program-tests/crash
+check "crash: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "crash: exit code" "${program_exit_code}" 139
+diff "${work_dir}/received" program-tests/crash/expected_calls.txt || exit_code=1
 
 exit ${exit_code}

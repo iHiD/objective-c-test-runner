@@ -1,0 +1,6 @@
+@launched	programs.stdout	programs.structured_errors
+program_started	0
+move	11
+@error_raised	runtime	5	NSRangeException	Index 2 is out of range 1 (in 'objectAtIndex:')	file	main.m
+@error_frame_added	5	main.m	third
+@error_frame_added	13	main.m	main
