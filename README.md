@@ -61,6 +61,31 @@ The program inherits them, and its library uses them to send each call to the ca
 The program's output, error output and exit code are its own.
 
 `bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+The build lists each feature it added in `program.features`, and `bin/run-program.sh` adds them to `@launched`.
+
+The scripts also need Python 3, and each `bin/prepare-*.sh` script run once when the image is built.
+`bin/objc-flags.sh` holds the flags that every part of a program is compiled with.
+
+### Lines and variables (`programs.executed_lines`)
+
+Once the student's code has compiled, `bin/build-program.sh` builds the program again from a copy of `main.m` in `.worlds/`.
+clang writes the syntax tree of `main.m` as JSON, and `bin/trace_lines.py` reads it to write the copy.
+The calls go on the same lines as the code they belong to, so no line moves.
+A call before each statement sends `@line_started` with its line.
+A call after each statement sends `@variable_changed` for each variable the statement may have set: one it assigns or increments, one it passes by address, or an object it sends a message to or passes on, whose contents the call may change.
+A function's, method's or block's parameters are sent on the line where it starts.
+A `while` or `do` sends its line each time it checks its condition, a `for` each time it goes round, and a `for ... in` each time it takes the next value.
+
+The syntax tree gives each variable's type, so the rewriter picks how to show it.
+Numbers, `BOOL` (`YES` or `NO`), `bool`, `char`, C strings, and arrays of `int`, `NSInteger` and `double` are shown.
+An object is shown as Objective-C writes it as a literal where it can, such as `@"Robot"`, `@2`, `@[@1, @2]` or `@{@"home": @1}`.
+An object of the student's own class shows its `description`, or `<Robot>` if the class has none.
+Structs, blocks and other pointers are left out.
+`program-support/worlds_trace.m` sends a variable only when its value has changed in that call, and stops sending lines after 10,000 with `@lines_stopped`.
+
+`bin/prepare-executed-lines.sh` precompiles Foundation's headers, so the syntax tree holds only the program's own declarations, and builds `program-support/worlds_trace.o`.
+If the copy doesn't compile, the build writes it again without the variables on the lines clang names.
+If it still doesn't compile, the build keeps the program built from the student's code, and leaves `programs.executed_lines` out of `@launched`.
 
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
