@@ -61,6 +61,22 @@ The program inherits them, and its library uses them to send each call to the ca
 The program's output, error output and exit code are its own.
 
 `bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+The build lists each feature it added in `program.features`, and `bin/run-program.sh` adds them to `@launched`.
+
+The scripts also need each `bin/prepare-*.sh` script run once when the image is built.
+`bin/objc-flags.sh` holds the flags that every part of a program is compiled with.
+
+### Prints and their lines (`programs.stdout_per_line`)
+
+Once the student's code has compiled, `bin/build-program.sh` builds the program again from a copy of `main.m` in `.worlds/`.
+The copy starts with `program-support/worlds_stdout.h`, which imports Foundation and then turns `printf`, `puts`, `putchar`, `fprintf`, `fputs`, `fputc`, `putc`, `vprintf`, `vfprintf` and `fwrite` into macros that pass `__LINE__`.
+When one of them writes to `stdout`, `program-support/worlds_stdout.c` sends `@stdout_written`, the line and the escaped text on the calls pipe, in place of the output.
+clang gives `__LINE__` the line where the call ends when a call spans several lines.
+Prints to other streams, and writes that bypass these functions (such as `NSFileHandle` or `write`), go where they always went.
+`NSLog` writes to stderr, and is left as it is.
+`bin/prepare-stdout-per-line.sh` builds `program-support/worlds_stdout.o`.
+
+If the copy doesn't compile, the build keeps the program built from the student's code, and leaves `programs.stdout_per_line` out of `@launched`.
 
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

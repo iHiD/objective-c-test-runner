@@ -51,8 +51,15 @@ run_program() {
 
     wait "${program}"
     program_exit_code=$?
-    kill "${caller}" 2> /dev/null
+    # The caller may still be reading what the program sent. Opening a pipe to read and write doesn't wait,
+    # and lets the caller's own opens finish if the program never opened the pipes.
+    # The caller then reads to the end of the calls, and is stopped if it takes too long.
+    exec 5<> "${work_dir}/calls" 6<> "${work_dir}/replies"
+    exec 5>&- 6>&-
+    (sleep 10; kill "${caller}" 2> /dev/null) &
+    timer=$!
     wait "${caller}" 2> /dev/null
+    kill "${timer}" 2> /dev/null
 }
 
 check() {
@@ -71,7 +78,7 @@ echo "maze: every call gets ok"
 run_program 'ok'
 check "maze: exit code" "${program_exit_code}" 0
 check "maze: calls" "$(cat "${work_dir}/received")" "$(cat program-tests/maze/expected_calls.txt)"
-check "maze: output" "$(tr -d '\n' < "${work_dir}/output")" "StartingFinished"
+check "maze: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a call gets an error"
 run_program 'error\tYou walked into a wall.'
@@ -82,6 +89,14 @@ echo "maze: a call gets done"
 run_program 'done'
 check "maze: exit code after done" "${program_exit_code}" 0
 check "maze: calls after done" "$(tail -n 1 "${work_dir}/received")" "$(printf 'move\t7')"
+
+echo "prints: each print to stdout is sent with its line, and other output is left alone"
+build_program program-tests/prints
+check "prints: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+diff "${work_dir}/received" program-tests/prints/expected_calls.txt || exit_code=1
+check "prints: exit code" "${program_exit_code}" 0
+check "prints: output" "$(cat "${work_dir}/output")" "$(printf 'to stderr\nplain')"
 
 echo "does-not-compile: the error names its line"
 build_program program-tests/does-not-compile
