@@ -82,13 +82,13 @@ echo "maze: building once"
 build_program program-tests/maze
 check "maze: build exit code" "${build_exit_code}" 0
 check "maze: build output" "$(cat "${work_dir}/build-output")" ""
-check "maze: build events" "$(cat "${work_dir}/build-events")" "$(head -n 1 program-tests/maze/expected_calls.txt)"
+check "maze: build events" "$(cat "${work_dir}/build-events")" "$(printf '@launched\tprograms.stdout\tprograms.structured_errors')"
 
 echo "maze: every call gets ok"
 run_program 'ok'
 check "maze: exit code" "${program_exit_code}" 0
 check "maze: calls" "$(cat "${work_dir}/received")" "$(cat program-tests/maze/expected_calls.txt)"
-check "maze: output" "$(tr -d '\n' < "${work_dir}/output")" "StartingFinished"
+check "maze: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a call gets an error"
 run_program 'error\tYou walked into a wall.'
@@ -106,7 +106,7 @@ check "lines: build exit code" "${build_exit_code}" 0
 run_program 'ok'
 diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
 check "lines: exit code" "${program_exit_code}" 0
-check "lines: output" "$(cat "${work_dir}/output")" "Robot0 1 7 q 1 bob 4 1"
+check "lines: output" "$(cat "${work_dir}/output")" ""
 
 echo "long-loop: lines stop being sent after 10,000"
 build_program program-tests/long-loop
@@ -114,7 +114,15 @@ check "long-loop: build exit code" "${build_exit_code}" 0
 run_program 'ok'
 check "long-loop: line events" "$(grep -c '^@line_started' "${work_dir}/received")" 10000
 check "long-loop: stop event" "$(grep '^@lines_stopped' "${work_dir}/received" | tr '\t' ' ')" "@lines_stopped 8"
-check "long-loop: output" "$(cat "${work_dir}/output")" "499999500000"
+check "long-loop: output" "$(grep '^@stdout_written' "${work_dir}/received" | cut -f 3)" "499999500000\\n"
+
+echo "prints: each print to stdout is sent with its line, and other output is left alone"
+build_program program-tests/prints
+check "prints: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+diff "${work_dir}/received" program-tests/prints/expected_calls.txt || exit_code=1
+check "prints: exit code" "${program_exit_code}" 0
+check "prints: output" "$(cat "${work_dir}/output")" "$(printf 'to stderr\nplain')"
 
 echo "warning: the program is built once, traced, and the warning names its line"
 build_program program-tests/warning

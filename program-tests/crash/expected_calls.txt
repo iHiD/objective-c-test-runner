@@ -1,6 +1,10 @@
-@launched	programs.stdout	programs.structured_errors
+@launched	programs.stdout	programs.structured_errors	programs.executed_lines	programs.stdout_per_line
 program_started	0
+@line_started	16
 move	16
+@line_started	17
+@line_started	10
+@line_started	5
 @error_raised	runtime	5	SIGSEGV	Segmentation fault	file	main.m
 @error_frame_added	5	main.m	first
 @error_frame_added	10	main.m	count

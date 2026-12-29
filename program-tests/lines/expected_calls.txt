@@ -1,4 +1,4 @@
-@launched	programs.stdout	programs.executed_lines
+@launched	programs.stdout	programs.structured_errors	programs.executed_lines	programs.stdout_per_line
 program_started	0
 @line_started	38
 @variable_changed	27	steps	2
@@ -84,4 +84,5 @@ can_move	56
 @line_started	73
 turn_left	73
 @line_started	76
+@stdout_written	77	Robot0 1 7 q 1 bob 4 1\n
 @line_started	79
