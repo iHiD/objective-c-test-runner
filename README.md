@@ -60,7 +60,54 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.structured_errors`, separated by tabs.
+
+The scripts also need Python 3, and each `bin/prepare-*.sh` script run once when the image is built.
+`bin/objc-flags.sh` holds the flags that every part of a program is compiled with.
+
+### Errors (`programs.structured_errors`)
+
+When the program doesn't compile, `bin/build-program.sh` sends an `@error_raised` event for each error.
+When an exception reaches the top of the program without a `@catch`, or the program crashes, `bin/run-program.sh` sends one.
+The event's fields are the kind, the line, the type and the message, then pairs of a name and a value.
+Each field is escaped, so a tab is written `\t`, a new line `\n` and a backslash `\\`.
+
+| Field | Compile error | Exception | Crash |
+|---|---|---|---|
+| kind | `syntax` for clang's parse errors, otherwise `compile` | `runtime` | `runtime` |
+| line | The line clang names | The innermost line of `main.m` that was running, or empty | The same |
+| type | Empty | The exception's name, such as `NSRangeException` | The signal, such as `SIGSEGV` |
+| message | clang's message | The exception's reason | The signal's description, such as `Segmentation fault`, or the assertion that failed |
+| `file` | The file clang names | `main.m`, when the line is known | The same |
+| `start_column`, `end_line`, `end_column` | Where clang marks the error, counted from 1, with the end column the last one marked | Not sent | Not sent |
+| `raw` | The text clang printed for this error, which still goes to the error output | Not sent | Not sent |
+
+The errors that follow a syntax error are often caused by it, so the build sends none of them.
+After an exception or a crash, the script sends an `@error_frame_added` event for each place in `main.m` that was running, innermost first.
+Its fields are the line, the file and the function, such as `main`, `-[Robot step]` or `block in -[Robot step]`.
+
+```
+@error_raised	compile	5		use of undeclared identifier 'undefinedThing'	file	main.m	start_column	23	raw	./main.m:5:23: error: ...
+@error_raised	syntax	5		expected expression	file	main.m	start_column	23	raw	./main.m:5:23: error: ...
+```
+
+```
+@error_raised	runtime	5	NSRangeException	Index 2 is out of range 1 (in 'objectAtIndex:')	file	main.m
+@error_frame_added	5	main.m	third
+@error_frame_added	13	main.m	main
+```
+
+When the build fails, it runs clang again with `-fsyntax-only`, which writes each error with its category and ranges, and `bin/program_errors.py` reads that.
+The first run's text is what the student sees, so it keeps clang's usual form.
+If the build fails with no error of clang's own, such as when linking fails, the script sends one error with an empty line and the compiler's whole output as its message.
+
+To find where a program stopped, the build links in [program-support/crash_report.m](program-support/crash_report.m), and builds with debug information and without PIE.
+When an exception finds no `@catch`, libobjc2 calls the handler in that file before anything unwinds, so the stack still holds the place that threw.
+The handler writes the exception and the addresses on the stack to a file, prints `Uncaught exception <name>, reason: <reason>` as GNUstep does, and exits with 1.
+When the program receives `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL` or `SIGABRT`, the file gets the signal and the stack, and the program dies of the same signal.
+`bin/run-program.sh` then looks the addresses up with `addr2line`.
+When an `assert` fails, the build's `--wrap=__assert_fail` sends it to `crash_report.m` first, which keeps the stack and the assertion.
+A program that the caller stops, or that its library stops after a failed call, sends no error.
 
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

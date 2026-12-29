@@ -1,0 +1,7 @@
+@launched	programs.stdout	programs.structured_errors
+program_started	0
+move	16
+@error_raised	runtime	5	SIGSEGV	Segmentation fault	file	main.m
+@error_frame_added	5	main.m	first
+@error_frame_added	10	main.m	count
+@error_frame_added	17	main.m	main
