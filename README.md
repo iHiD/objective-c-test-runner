@@ -68,7 +68,7 @@ The scripts also need Python 3, and each `bin/prepare-*.sh` script run once when
 
 ### Lines and variables (`programs.executed_lines`)
 
-Once the student's code has compiled, `bin/build-program.sh` builds the program again from a copy of `main.m` in `.worlds/`.
+`bin/build-program.sh` builds the program from a copy of `main.m` in `.worlds/`.
 clang writes the syntax tree of `main.m` as JSON, and `bin/trace_lines.py` reads it to write the copy.
 The calls go on the same lines as the code they belong to, so no line moves.
 A call before each statement sends `@line_started` with its line.
@@ -85,7 +85,13 @@ Structs, blocks and other pointers are left out.
 
 `bin/prepare-executed-lines.sh` precompiles Foundation's headers, so the syntax tree holds only the program's own declarations, and builds `program-support/worlds_trace.o`.
 If the copy doesn't compile, the build writes it again without the variables on the lines clang names.
-If it still doesn't compile, the build keeps the program built from the student's code, and leaves `programs.executed_lines` out of `@launched`.
+If it still doesn't compile, the build compiles the student's code as it is, and leaves `programs.executed_lines` out of `@launched`.
+
+The copy starts with Foundation's headers.
+So if `main.m` uses Foundation without importing it, the copy compiles although the student's code doesn't.
+While the copy is built, `clang -M` lists the headers `main.m` imports.
+If the copy compiles and `main.m` imports Foundation, the build prints the warnings clang gave while it wrote the syntax tree, and the program is built once.
+Otherwise the build also compiles the student's code as it is, so the errors and warnings are the student's.
 
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

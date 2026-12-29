@@ -106,6 +106,26 @@ check "long-loop: line events" "$(grep -c '^@line_started' "${work_dir}/received
 check "long-loop: stop event" "$(grep '^@lines_stopped' "${work_dir}/received" | tr '\t' ' ')" "@lines_stopped 8"
 check "long-loop: output" "$(cat "${work_dir}/output")" "499999500000"
 
+echo "warning: the program is built once, traced, and the warning names its line"
+build_program program-tests/warning
+check "warning: build exit code" "${build_exit_code}" 0
+if ! grep -q "main\.m:5:9: warning: unused variable 'unused'" "${work_dir}/build-errors"; then
+    echo "warning: expected a warning on main.m:5, got:"
+    cat "${work_dir}/build-errors"
+    exit_code=1
+fi
+run_program 'ok'
+check "warning: lines sent" "$(grep -c '^@line_started' "${work_dir}/received")" 3
+
+echo "without-foundation: a program that doesn't import Foundation gets the error, though the traced copy imports it"
+build_program program-tests/without-foundation
+check "without-foundation: build exit code" "${build_exit_code}" 1
+if ! grep -q 'main\.m:5:[0-9]*: error' "${work_dir}/build-errors"; then
+    echo "without-foundation: expected an error on main.m:5, got:"
+    cat "${work_dir}/build-errors"
+    exit_code=1
+fi
+
 echo "does-not-compile: the error names its line"
 build_program program-tests/does-not-compile
 check "does-not-compile: build exit code" "${build_exit_code}" 1
