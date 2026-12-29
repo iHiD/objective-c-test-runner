@@ -5,6 +5,9 @@
 // After a signal, the program dies of the same signal, so its exit code and error output are unchanged.
 // After an exception, it prints the exception's name and reason, as GNUstep does, and exits with 1.
 
+// musl names the registers in a ucontext_t, such as REG_RIP, only with _GNU_SOURCE.
+#define _GNU_SOURCE
+
 #import <Foundation/Foundation.h>
 
 #include <fcntl.h>
@@ -13,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ucontext.h>
 #include <unistd.h>
 #include <unwind.h>
 
@@ -86,8 +90,34 @@ static _Unwind_Reason_Code keep_frame(struct _Unwind_Context *context, void *unu
     return ++asserted_frames < MAX_FRAMES ? _URC_NO_REASON : _URC_END_OF_STACK;
 }
 
-static void report_crash(int signal_number)
+#if defined(__x86_64__)
+// musl's return from a signal handler has no unwind information on x86-64, so the unwinder stops in
+// the handler. There the stack is walked from the registers the signal interrupted, through the
+// frame pointers that the program's code keeps, because it is built without optimisation.
+// Each frame must sit higher on the stack than the one before, and within 64 MB of the stack pointer.
+static void write_interrupted_frames(const ucontext_t *context)
 {
+    uintptr_t stack_pointer = (uintptr_t)context->uc_mcontext.gregs[REG_RSP];
+    const uintptr_t *frame = (const uintptr_t *)context->uc_mcontext.gregs[REG_RBP];
+    write_number((uintptr_t)context->uc_mcontext.gregs[REG_RIP]);
+    for (frames = 1; frames < MAX_FRAMES; frames++) {
+        uintptr_t address = (uintptr_t)frame;
+        if (address < stack_pointer || address - stack_pointer > ((uintptr_t)64 << 20) || address % 8 != 0)
+            return;
+        if (frame[1] == 0)
+            return;
+        write_number(frame[1] - 1);
+        if (frame[0] <= address)
+            return;
+        frame = (const uintptr_t *)frame[0];
+    }
+}
+#endif
+
+static void report_crash(int signal_number, siginfo_t *info, void *context)
+{
+    (void)info;
+    (void)context;
     report_fd = open(report_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (report_fd >= 0) {
         write_text("signal\n", 7);
@@ -100,7 +130,11 @@ static void report_crash(int signal_number)
             for (int i = 0; i < asserted_frames; i++)
                 write_number(asserted_from[i]);
         } else {
+#if defined(__x86_64__)
+            write_interrupted_frames(context);
+#else
             _Unwind_Backtrace(write_frame, NULL);
+#endif
         }
         close(report_fd);
     }
@@ -155,8 +189,8 @@ __attribute__((constructor)) static void start_crash_report(void)
 
     struct sigaction action;
     memset(&action, 0, sizeof action);
-    action.sa_handler = report_crash;
-    action.sa_flags = SA_ONSTACK | SA_RESETHAND;
+    action.sa_sigaction = report_crash;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
     sigemptyset(&action.sa_mask);
     for (size_t i = 0; i < sizeof crash_signals / sizeof crash_signals[0]; i++)
         sigaction(crash_signals[i], &action, NULL);
