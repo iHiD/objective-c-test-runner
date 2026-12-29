@@ -1,0 +1,87 @@
+@launched	programs.stdout	programs.executed_lines
+program_started	0
+@line_started	38
+@variable_changed	27	steps	2
+@line_started	29
+@variable_changed	29	done	0
+@line_started	30
+@variable_changed	30	i	0
+@line_started	31
+@variable_changed	31	done	1
+@line_started	30
+@variable_changed	30	i	1
+@line_started	31
+@variable_changed	31	done	2
+@line_started	30
+@variable_changed	30	i	2
+@line_started	32
+@variable_changed	38	x	2
+@line_started	39
+@variable_changed	39	half	1
+@line_started	40
+@variable_changed	40	x	0
+@line_started	42
+@variable_changed	42	name	@"Robot"
+@line_started	43
+@variable_changed	43	word	"bob"
+@line_started	44
+@variable_changed	44	letter	'q'
+@line_started	45
+@variable_changed	45	ok	YES
+@line_started	46
+@variable_changed	46	numbers	{1, 2, 3}
+@line_started	47
+@variable_changed	47	numbers	{1, 20, 3}
+@line_started	48
+@variable_changed	48	path	@[]
+@line_started	49
+@variable_changed	49	path	@[@0]
+@line_started	50
+@variable_changed	50	places	@{@"home": @1}
+@line_started	51
+@variable_changed	51	robot	<Robot>
+@line_started	52
+@line_started	14
+@variable_changed	14	self.moves	1
+@line_started	53
+@variable_changed	17	extra	3
+@line_started	19
+@variable_changed	53	later	4
+@line_started	54
+@line_started	25
+@variable_changed	54	x	1
+@line_started	55
+@variable_changed	55	total	3
+@line_started	56
+can_move	56
+@line_started	57
+@variable_changed	57	total	4
+@line_started	56
+can_move	56
+@line_started	57
+@variable_changed	57	total	5
+@line_started	56
+can_move	56
+@line_started	58
+@variable_changed	58	n	0
+@line_started	59
+@line_started	60
+@variable_changed	60	n	1
+@line_started	61
+@line_started	60
+@variable_changed	60	n	2
+@line_started	61
+@line_started	62
+@line_started	64
+@variable_changed	64	x	7
+@line_started	65
+@line_started	69
+@variable_changed	69	step	@0
+@line_started	70
+@variable_changed	70	name	@"Robot0"
+@line_started	72
+@line_started	75
+@line_started	73
+turn_left	73
+@line_started	76
+@line_started	79

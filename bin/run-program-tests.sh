@@ -100,6 +100,42 @@ run_program 'done'
 check "maze: exit code after done" "${program_exit_code}" 0
 check "maze: calls after done" "$(tail -n 1 "${work_dir}/received")" "$(printf 'move\t7')"
 
+echo "lines: each line is sent as it starts, then the variables it set"
+build_program program-tests/lines
+check "lines: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
+check "lines: exit code" "${program_exit_code}" 0
+check "lines: output" "$(cat "${work_dir}/output")" "Robot0 1 7 q 1 bob 4 1"
+
+echo "long-loop: lines stop being sent after 10,000"
+build_program program-tests/long-loop
+check "long-loop: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "long-loop: line events" "$(grep -c '^@line_started' "${work_dir}/received")" 10000
+check "long-loop: stop event" "$(grep '^@lines_stopped' "${work_dir}/received" | tr '\t' ' ')" "@lines_stopped 8"
+check "long-loop: output" "$(cat "${work_dir}/output")" "499999500000"
+
+echo "warning: the program is built once, traced, and the warning names its line"
+build_program program-tests/warning
+check "warning: build exit code" "${build_exit_code}" 0
+if ! grep -q "main\.m:5:9: warning: unused variable 'unused'" "${work_dir}/build-errors"; then
+    echo "warning: expected a warning on main.m:5, got:"
+    cat "${work_dir}/build-errors"
+    exit_code=1
+fi
+run_program 'ok'
+check "warning: lines sent" "$(grep -c '^@line_started' "${work_dir}/received")" 3
+
+echo "without-foundation: a program that doesn't import Foundation gets the error, though the traced copy imports it"
+build_program program-tests/without-foundation
+check "without-foundation: build exit code" "${build_exit_code}" 1
+if ! grep -q 'main\.m:5:[0-9]*: error' "${work_dir}/build-errors"; then
+    echo "without-foundation: expected an error on main.m:5, got:"
+    cat "${work_dir}/build-errors"
+    exit_code=1
+fi
+
 echo "does-not-compile: the error names its line"
 build_program program-tests/does-not-compile
 check "does-not-compile: build exit code" "${build_exit_code}" 1

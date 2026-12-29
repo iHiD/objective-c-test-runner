@@ -60,7 +60,8 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.structured_errors`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout`, `programs.structured_errors` and each feature the build added, separated by tabs.
+The build lists each feature it added in `program.features`, and `bin/run-program.sh` adds them to `@launched`.
 
 The scripts also need Python 3, and each `bin/prepare-*.sh` script run once when the image is built.
 `bin/objc-flags.sh` holds the flags that every part of a program is compiled with.
@@ -108,6 +109,47 @@ When the program receives `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL` or `SIGABRT`, 
 `bin/run-program.sh` then looks the addresses up with `addr2line`.
 When an `assert` fails, the build's `--wrap=__assert_fail` sends it to `crash_report.m` first, which keeps the stack and the assertion.
 A program that the caller stops, or that its library stops after a failed call, sends no error.
+
+### Lines and variables (`programs.executed_lines`)
+
+`bin/build-program.sh` builds the program from a copy of `main.m` in `.worlds/`.
+clang writes the syntax tree of `main.m` as JSON, and `bin/trace_lines.py` reads it to write the copy.
+The calls go on the same lines as the code they belong to, so no line moves.
+A call before each statement sends `@line_started` with its line.
+A call after each statement sends `@variable_changed` for each variable the statement may have set: one it assigns or increments, one it passes by address, or an object it sends a message to or passes on, whose contents the call may change.
+A function's, method's or block's parameters are sent on the line where it starts.
+A `while` or `do` sends its line each time it checks its condition, a `for` each time it goes round, and a `for ... in` each time it takes the next value.
+
+The syntax tree gives each variable's type, so the rewriter picks how to show it.
+Numbers, `BOOL` (`YES` or `NO`), `bool`, `char`, C strings, and arrays of `int`, `NSInteger` and `double` are shown.
+An object is shown as Objective-C writes it as a literal where it can, such as `@"Robot"`, `@2`, `@[@1, @2]` or `@{@"home": @1}`.
+An object of the student's own class shows its `description`, or `<Robot>` if the class has none.
+Structs, blocks and other pointers are left out.
+`program-support/worlds_trace.m` sends a variable only when its value has changed in that call, and stops sending lines after 10,000 with `@lines_stopped`.
+
+`bin/prepare-executed-lines.sh` precompiles Foundation's headers, so the syntax tree holds only the program's own declarations, and builds `program-support/worlds_trace.o`.
+If the copy doesn't compile, the build writes it again without the variables on the lines clang names.
+If it still doesn't compile, the build tries a copy with prints alone, and leaves `programs.executed_lines` out of `@launched`.
+
+### Prints and their lines (`programs.stdout_per_line`)
+
+The copy of `main.m` that `bin/build-program.sh` builds also sends each print with its line.
+The copy starts with `program-support/worlds_stdout.h`, which imports Foundation and then turns `printf`, `puts`, `putchar`, `fprintf`, `fputs`, `fputc`, `putc`, `vprintf`, `vfprintf` and `fwrite` into macros that pass `__LINE__`.
+When one of them writes to `stdout`, `program-support/worlds_stdout.c` sends `@stdout_written`, the line and the escaped text on the calls pipe, in place of the output.
+clang gives `__LINE__` the line where the call ends when a call spans several lines.
+Prints to other streams, and writes that bypass these functions (such as `NSFileHandle` or `write`), go where they always went.
+`NSLog` writes to stderr, and is left as it is.
+`bin/prepare-stdout-per-line.sh` builds `program-support/worlds_stdout.o`.
+
+If no copy compiles, the build compiles the student's code as it is, and leaves `programs.stdout_per_line` out of `@launched`.
+
+### The build compiles the program once
+
+The copy starts with Foundation's headers.
+So if `main.m` uses Foundation without importing it, the copy compiles although the student's code doesn't.
+While the copy is built, `clang -M` lists the headers `main.m` imports.
+If the copy compiles and `main.m` imports Foundation, the build prints the warnings clang gave while it wrote the syntax tree, and the program is built once.
+Otherwise the build also compiles the student's code as it is, so the errors and warnings are the student's.
 
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

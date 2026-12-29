@@ -1,2 +1,3 @@
 tests/*/results.json
 program-support/*.o
+program-support/*.pch
